@@ -1,0 +1,45 @@
+services:
+  meshpay-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      MESHPAY_DB_PATH: /app/data/meshpay.db
+      PACKET_MAX_AGE_SECONDS: ${PACKET_MAX_AGE_SECONDS:-86400}
+      IDEMPOTENCY_TTL_SECONDS: ${IDEMPOTENCY_TTL_SECONDS:-86400}
+      ADMIN_PASSCODE: ${ADMIN_PASSCODE:-}
+    volumes:
+      - meshpay_data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-meshpay}
+      POSTGRES_USER: ${POSTGRES_USER:-meshpay}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in environment}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./spring-boot/V1__init_meshpay.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-meshpay}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - spring
+
+volumes:
+  meshpay_data:
+  postgres_data:
